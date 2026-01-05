@@ -35,6 +35,8 @@ func Execute() {
 func init() {
 	cobra.OnInitialize(initConfig)
 
+	rootCmd.CompletionOptions.DisableDefaultCmd = true
+
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.pcheck.yaml)")
 	rootCmd.PersistentFlags().StringP("hosts-file", "f", "pcheck.hosts", "pcheck hosts file")
 

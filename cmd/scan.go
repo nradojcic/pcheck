@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/nradojcic/pcheck/internal/scan"
 	"github.com/spf13/cobra"
@@ -16,10 +18,16 @@ var scanCmd = &cobra.Command{
 	Short: "Run a port scan on the hosts",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		hostsFile := viper.GetString("hosts-file")
-		ports, err := cmd.Flags().GetIntSlice("ports")
+
+		portsRaw, err := cmd.Flags().GetString("ports")
 		if err != nil {
 			return err
 		}
+		ports, err := parsePorts(portsRaw)
+		if err != nil {
+			return err
+		}
+
 		return scanAction(os.Stdout, hostsFile, ports)
 	},
 }
@@ -36,7 +44,7 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	// scanCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
-	scanCmd.Flags().IntSliceP("ports", "p", []int{22, 80, 443}, "ports to scan")
+	scanCmd.Flags().StringP("ports", "p", "20-25, 80, 443", "ports to scan")
 }
 
 func scanAction(out io.Writer, hostsFile string, ports []int) error {
@@ -66,4 +74,44 @@ func printResults(out io.Writer, results []scan.Results) error {
 
 	_, err := fmt.Fprint(out, message)
 	return err
+}
+
+func parsePorts(portsRaw string) ([]int, error) {
+	var ports []int
+	// first split by comma
+	portsSplit := strings.Split(portsRaw, ",")
+
+	for _, p := range portsSplit {
+		p = strings.TrimSpace(p)
+		if strings.Contains(p, "-") {
+			// for ports range
+			pr := strings.Split(p, "-")
+			if len(pr) != 2 {
+				return nil, fmt.Errorf("invalid port range: %s", p)
+			}
+			start, err := strconv.Atoi(pr[0])
+			if err != nil {
+				return nil, fmt.Errorf("invalid port: %s", pr[0])
+			}
+			end, err := strconv.Atoi(pr[1])
+			if err != nil {
+				return nil, fmt.Errorf("invalid port: %s", pr[1])
+			}
+			if start > end {
+				return nil, fmt.Errorf("invalid port range: %s", p)
+			}
+			for i := start; i <= end; i++ {
+				ports = append(ports, i)
+			}
+		} else {
+			// for single port number
+			port, err := strconv.Atoi(p)
+			if err != nil {
+				return nil, fmt.Errorf("invalid port: %s", p)
+			}
+			ports = append(ports, port)
+		}
+	}
+
+	return ports, nil
 }

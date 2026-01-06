@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -44,7 +45,7 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	// scanCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
-	scanCmd.Flags().StringP("ports", "p", "20-25, 80, 443", "ports to scan")
+	scanCmd.Flags().StringP("ports", "p", "20-25,80,443", "ports to scan")
 }
 
 func scanAction(out io.Writer, hostsFile string, ports []int) error {
@@ -78,40 +79,56 @@ func printResults(out io.Writer, results []scan.Results) error {
 
 func parsePorts(portsRaw string) ([]int, error) {
 	var ports []int
+	seenPorts := make(map[int]bool) // track unique ports
+
 	// first split by comma
 	portsSplit := strings.Split(portsRaw, ",")
 
 	for _, p := range portsSplit {
 		p = strings.TrimSpace(p)
+
 		if strings.Contains(p, "-") {
 			// for ports range
 			pr := strings.Split(p, "-")
 			if len(pr) != 2 {
-				return nil, fmt.Errorf("invalid port range: %s", p)
+				return nil, fmt.Errorf("invalid port range format: %s", p)
 			}
 			start, err := strconv.Atoi(pr[0])
 			if err != nil {
-				return nil, fmt.Errorf("invalid port: %s", pr[0])
+				return nil, fmt.Errorf("invalid port number in range: %s", pr[0])
 			}
 			end, err := strconv.Atoi(pr[1])
 			if err != nil {
-				return nil, fmt.Errorf("invalid port: %s", pr[1])
+				return nil, fmt.Errorf("invalid port number in range: %s", pr[1])
 			}
 			if start > end {
-				return nil, fmt.Errorf("invalid port range: %s", p)
+				return nil, fmt.Errorf("invalid port range: start port %d is greater than end port %d in %s", start, end, p)
 			}
 			for i := start; i <= end; i++ {
-				ports = append(ports, i)
+				if i < 1 || i > 65535 {
+					return nil, fmt.Errorf("port %d out of valid range (1-65535) in range %s", i, p)
+				}
+				if !seenPorts[i] {
+					ports = append(ports, i)
+					seenPorts[i] = true
+				}
 			}
 		} else {
-			// for single port number
+			// for single port
 			port, err := strconv.Atoi(p)
 			if err != nil {
-				return nil, fmt.Errorf("invalid port: %s", p)
+				return nil, fmt.Errorf("invalid port number: %s", p)
 			}
-			ports = append(ports, port)
+			if port < 1 || port > 65535 {
+				return nil, fmt.Errorf("port %d out of valid range (1-65535)", port)
+			}
+			if !seenPorts[port] {
+				ports = append(ports, port)
+				seenPorts[port] = true
+			}
 		}
 	}
 
+	sort.Ints(ports)
 	return ports, nil
 }

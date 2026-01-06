@@ -79,19 +79,26 @@ func printResults(out io.Writer, results []scan.Results, format string) error {
 }
 
 func printTextResults(out io.Writer, results []scan.Results) error {
-	message := ""
+	message := fmt.Sprintf("pcheck scan started at %s\n", time.Now().Format("2006-01-02 15:04:05"))
+	message += "------------------------------------------\n"
 
 	for _, r := range results {
-		message += fmt.Sprintf("%s:", r.Host)
+		status := "up"
 		if r.NotFound {
-			message += fmt.Sprintf(" Host not found\n\n")
+			status = "down"
+		}
+		message += fmt.Sprintf("%s (%s)\n", r.Host, status)
+
+		if r.NotFound {
+			message += "  Error: Host not found\n\n"
 			continue
 		}
-		message += fmt.Sprintln()
+
+		message += "  PORT     STATE    \n"
 		for _, p := range r.PortStates {
-			message += fmt.Sprintf("\t%d: %s\n", p.Port, p.Open)
+			message += fmt.Sprintf("  %-8d %-8s \n", p.Port, p.Open.String())
 		}
-		message += fmt.Sprintln()
+		message += "\n"
 	}
 
 	_, err := fmt.Fprint(out, message)

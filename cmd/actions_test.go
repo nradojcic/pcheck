@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -205,5 +206,159 @@ func TestScanAction(t *testing.T) {
 	// Test scan output
 	if out.String() != want {
 		t.Errorf("Expected output %q, got %q\n", want, out.String())
+	}
+}
+
+func Test_parsePorts(t *testing.T) {
+	type args struct {
+		portsRaw string
+	}
+	tests := []struct {
+		name    string
+		args    args
+		want    []int
+		wantErr bool
+	}{
+		{
+			name: "simple port list",
+			args: args{
+				portsRaw: "22,80,443",
+			},
+			want:    []int{22, 80, 443},
+			wantErr: false,
+		},
+		{
+			name: "port range",
+			args: args{
+				portsRaw: "22-25",
+			},
+			want:    []int{22, 23, 24, 25},
+			wantErr: false,
+		},
+		{
+			name: "mixed ports and ranges",
+			args: args{
+				portsRaw: "22, 80-82, 443",
+			},
+			want:    []int{22, 80, 81, 82, 443},
+			wantErr: false,
+		},
+		{
+			name: "invalid port number",
+			args: args{
+				portsRaw: "22, 80-82, 443, abc",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "invalid port range (end < start)",
+			args: args{
+				portsRaw: "22, 80-82, 443, 100-90",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "invalid port range format",
+			args: args{
+				portsRaw: "22, 80-82-90, 443",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "port out of lower bound",
+			args: args{
+				portsRaw: "0, 80",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "port out of upper bound",
+			args: args{
+				portsRaw: "65536, 80",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "port in range out of lower bound",
+			args: args{
+				portsRaw: "1-5, 0-10",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "port in range out of upper bound",
+			args: args{
+				portsRaw: "65530-65540, 80",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "duplicate ports handled",
+			args: args{
+				portsRaw: "22,80,22,443",
+			},
+			want:    []int{22, 80, 443}, // Expected to be sorted
+			wantErr: false,
+		},
+		{
+			name: "duplicate ports in range handled",
+			args: args{
+				portsRaw: "20-25,22,23",
+			},
+			want:    []int{20, 21, 22, 23, 24, 25},
+			wantErr: false,
+		},
+		{
+			name: "duplicate ranges handled",
+			args: args{
+				portsRaw: "20-22,21-23",
+			},
+			want:    []int{20, 21, 22, 23},
+			wantErr: false,
+		},
+		{
+			name: "unsorted input, sorted output",
+			args: args{
+				portsRaw: "80,22,443",
+			},
+			want:    []int{22, 80, 443},
+			wantErr: false,
+		},
+		{
+			name: "complex unsorted input with ranges",
+			args: args{
+				portsRaw: "100-102,50,52-51,200",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "complex unsorted input with ranges and duplicates",
+			args: args{
+				portsRaw: "100-102,50,22,200,50,101",
+			},
+			want:    []int{22, 50, 100, 101, 102, 200},
+			wantErr: false,
+		},
+	}
+	for _, tt := range tests {
+		tt := tt // capture range variable
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parsePorts(tt.args.portsRaw)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parsePorts() error = %v, wantErr %v", err, tt.wantErr)
+				return
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("parsePorts() got = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

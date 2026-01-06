@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nradojcic/pcheck/internal/scan"
 	"github.com/spf13/cobra"
@@ -28,8 +31,12 @@ var scanCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		format, err := cmd.Flags().GetString("output")
+		if err != nil {
+			return err
+		}
 
-		return scanAction(os.Stdout, hostsFile, ports)
+		return scanAction(os.Stdout, hostsFile, ports, format)
 	},
 }
 
@@ -46,18 +53,32 @@ func init() {
 	// is called directly, e.g.:
 	// scanCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	scanCmd.Flags().StringP("ports", "p", "20-25,80,443", "ports to scan")
+	scanCmd.Flags().StringP("output", "o", "text", "output format (text, json, csv)")
 }
 
-func scanAction(out io.Writer, hostsFile string, ports []int) error {
+func scanAction(out io.Writer, hostsFile string, ports []int, format string) error {
 	hl := &scan.HostsList{}
 	if err := hl.Load(hostsFile); err != nil {
 		return err
 	}
 	results := scan.Run(hl, ports)
-	return printResults(out, results)
+	return printResults(out, results, format)
 }
 
-func printResults(out io.Writer, results []scan.Results) error {
+func printResults(out io.Writer, results []scan.Results, format string) error {
+	f := strings.TrimSpace(strings.ToLower(format))
+
+	switch f {
+	case "json":
+		return printJSONResults(out, results)
+	case "csv":
+		return printCSVResults(out, results)
+	default:
+		return printTextResults(out, results)
+	}
+}
+
+func printTextResults(out io.Writer, results []scan.Results) error {
 	message := ""
 
 	for _, r := range results {
@@ -75,6 +96,85 @@ func printResults(out io.Writer, results []scan.Results) error {
 
 	_, err := fmt.Fprint(out, message)
 	return err
+}
+
+type jsonRoot struct {
+	ToolName string       `json:"tool_name"`
+	ScanTime string       `json:"scan_time"`
+	Results  []jsonResult `json:"results"`
+}
+
+type jsonResult struct {
+	Host   string     `json:"host"`
+	Status string     `json:"status"`
+	Error  string     `json:"error,omitempty"`
+	Ports  []jsonPort `json:"ports"`
+}
+
+type jsonPort struct {
+	Port  int    `json:"port"`
+	State string `json:"state"`
+}
+
+func printJSONResults(out io.Writer, results []scan.Results) error {
+	root := jsonRoot{
+		ToolName: "pcheck",
+		ScanTime: time.Now().UTC().Format(time.RFC3339),
+	}
+
+	for _, r := range results {
+		jr := jsonResult{
+			Host:  r.Host,
+			Ports: []jsonPort{},
+		}
+		if r.NotFound {
+			jr.Status = "down"
+			jr.Error = "host not found"
+		} else {
+			jr.Status = "up"
+			for _, p := range r.PortStates {
+				jp := jsonPort{
+					Port:  p.Port,
+					State: p.Open.String(),
+				}
+				jr.Ports = append(jr.Ports, jp)
+			}
+		}
+		root.Results = append(root.Results, jr)
+	}
+
+	data, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(data))
+	return err
+}
+
+func printCSVResults(out io.Writer, results []scan.Results) error {
+	w := csv.NewWriter(out)
+	defer w.Flush()
+
+	err := w.Write([]string{"host", "status", "port", "state"})
+	if err != nil {
+		return err
+	}
+	for _, r := range results {
+		if r.NotFound {
+			err = w.Write([]string{r.Host, "down", "0", "none"})
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		for _, p := range r.PortStates {
+			err = w.Write([]string{r.Host, "up", strconv.Itoa(p.Port), p.Open.String()})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func parsePorts(portsRaw string) ([]int, error) {

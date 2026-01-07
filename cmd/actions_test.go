@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nradojcic/pcheck/internal/scan"
 )
@@ -144,7 +145,7 @@ func TestIntegration(t *testing.T) {
 	gotPrefix := out.String()
 
 	// Scan hosts
-	if err := scanAction(&out, tf, nil, "text"); err != nil {
+	if err := scanAction(&out, tf, nil, "text", 1*time.Second, 100); err != nil {
 		t.Fatalf("Expected no error, got %q\n", err)
 	}
 
@@ -206,7 +207,7 @@ func TestScanAction(t *testing.T) {
 	// Define var to capture scan output
 	var out bytes.Buffer
 	// Execute scan and capture output
-	if err := scanAction(&out, tf, ports, "text"); err != nil {
+	if err := scanAction(&out, tf, ports, "text", 1*time.Second, 100); err != nil {
 		t.Fatalf("Expected no error, got %q\n", err)
 	}
 

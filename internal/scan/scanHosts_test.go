@@ -4,6 +4,7 @@ import (
 	"net"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/nradojcic/pcheck/internal/scan"
 )
@@ -55,7 +56,7 @@ func TestRunHostFound(t *testing.T) {
 		}
 	}
 
-	res := scan.Run(hl, ports)
+	res := scan.Run(hl, ports, 1*time.Second, 100)
 
 	if len(res) != 1 {
 		t.Fatalf("Expected 1 results, got %d instead\n", len(res))
@@ -88,7 +89,7 @@ func TestRunHostNotFound(t *testing.T) {
 	hl := &scan.HostsList{}
 	hl.Add(host)
 
-	res := scan.Run(hl, []int{})
+	res := scan.Run(hl, []int{}, 1*time.Second, 100)
 
 	if len(res) != 1 {
 		t.Fatalf("Expected 1 results, got %d instead\n", len(res))

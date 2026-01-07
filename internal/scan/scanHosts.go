@@ -3,6 +3,8 @@ package scan
 import (
 	"fmt"
 	"net"
+	"sort"
+	"sync"
 	"time"
 )
 
@@ -22,13 +24,13 @@ func (s state) String() string {
 	return "open"
 }
 
-func scanPort(host string, port int) PortState {
+func scanPort(host string, port int, timeout time.Duration) PortState {
 	p := PortState{
 		Port: port,
 	}
 
 	address := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-	scanConn, err := net.DialTimeout("tcp", address, 1*time.Second)
+	scanConn, err := net.DialTimeout("tcp", address, timeout)
 	if err != nil {
 		return p
 	}
@@ -45,26 +47,71 @@ type Results struct {
 	PortStates []PortState
 }
 
+type scanJob struct {
+	host string
+	port int
+}
+
+type scanResult struct {
+	host      string
+	portState PortState
+}
+
 // Run performs a port scan on the hosts list
-func Run(hl *HostsList, ports []int) []Results {
-	res := make([]Results, 0, len(hl.Hosts))
-
+func Run(hl *HostsList, ports []int, timeout time.Duration, concurrency int) []Results {
+	resMap := make(map[string]*Results)
+	var validHosts []string
 	for _, h := range hl.Hosts {
-		r := Results{
-			Host: h,
-		}
-
 		if _, err := net.LookupHost(h); err != nil {
-			r.NotFound = true
-			res = append(res, r)
-			continue
+			resMap[h] = &Results{Host: h, NotFound: true}
+		} else {
+			resMap[h] = &Results{Host: h}
+			validHosts = append(validHosts, h)
 		}
-
-		for _, p := range ports {
-			r.PortStates = append(r.PortStates, scanPort(h, p))
-		}
-		res = append(res, r)
 	}
 
-	return res
+	jobs := make(chan scanJob, len(validHosts)*len(ports))
+	results := make(chan scanResult, len(validHosts)*len(ports))
+	var wg sync.WaitGroup
+
+	// start workers
+	for i := 0; i < concurrency; i++ {
+		go func() {
+			for job := range jobs {
+				ps := scanPort(job.host, job.port, timeout)
+				results <- scanResult{host: job.host, portState: ps}
+				wg.Done()
+			}
+		}()
+	}
+
+	// send jobs
+	for _, h := range validHosts {
+		for _, p := range ports {
+			wg.Add(1)
+			jobs <- scanJob{host: h, port: p}
+		}
+	}
+	close(jobs)
+
+	wg.Wait()
+	close(results)
+
+	for res := range results {
+		resMap[res.host].PortStates = append(resMap[res.host].PortStates, res.portState)
+	}
+
+	var scanResults []Results
+	for _, r := range resMap {
+		sort.Slice(r.PortStates, func(i, j int) bool {
+			return r.PortStates[i].Port < r.PortStates[j].Port
+		})
+		scanResults = append(scanResults, *r)
+	}
+
+	sort.Slice(scanResults, func(i, j int) bool {
+		return scanResults[i].Host < scanResults[j].Host
+	})
+
+	return scanResults
 }

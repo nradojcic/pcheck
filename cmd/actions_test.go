@@ -410,24 +410,25 @@ func TestPrintResults(t *testing.T) {
 	testCases := []struct {
 		name       string
 		format     string
-		expected   string
+		want       string
 		isContains bool
 	}{
 		{
 			name:       "Text format",
 			format:     "text",
-			expected:   "pcheck scan started at",
+			want:       "PORT     STATE    SERVICE",
 			isContains: true,
 		},
 		{
-			name:     "JSON format",
-			format:   "json",
-			expected: "{\n",
+			name:       "JSON format",
+			format:     "json",
+			want:       `"service":`,
+			isContains: true,
 		},
 		{
-			name:     "CSV format",
-			format:   "csv",
-			expected: "host,status,port,state\n",
+			name:   "CSV format",
+			format: "csv",
+			want:   "host,status,port,state,service\n",
 		},
 	}
 
@@ -440,12 +441,12 @@ func TestPrintResults(t *testing.T) {
 			}
 
 			if tc.isContains {
-				if !strings.Contains(out.String(), tc.expected) {
-					t.Errorf("Expected output to contain %q, got %q", tc.expected, out.String())
+				if !strings.Contains(out.String(), tc.want) {
+					t.Errorf("Expected output to contain %q, got %q", tc.want, out.String())
 				}
 			} else {
-				if !strings.HasPrefix(out.String(), tc.expected) {
-					t.Errorf("Expected output to have prefix %q, got %q", tc.expected, out.String())
+				if !strings.HasPrefix(out.String(), tc.want) {
+					t.Errorf("Expected output to have prefix %q, got %q", tc.want, out.String())
 				}
 			}
 		})
@@ -459,6 +460,7 @@ func TestPrintTextResults(t *testing.T) {
 			PortStates: []scan.PortState{
 				{Port: 80, Open: true},
 				{Port: 443, Open: false},
+				{Port: 9999, Open: true},
 			},
 		},
 		{
@@ -479,11 +481,17 @@ func TestPrintTextResults(t *testing.T) {
 	if !strings.Contains(output, "host1.example.com (up)") {
 		t.Error("Expected output to contain host1 status")
 	}
-	if !strings.Contains(output, "80       open") {
-		t.Error("Expected output to contain host1 port 80 status")
+	if !strings.Contains(output, "PORT     STATE    SERVICE") {
+		t.Error("Expected output to contain SERVICE header")
 	}
-	if !strings.Contains(output, "443      closed") {
-		t.Error("Expected output to contain host1 port 443 status")
+	if !strings.Contains(output, "80       open     HTTP") {
+		t.Error("Expected output to contain host1 port 80 status with service")
+	}
+	if !strings.Contains(output, "443      closed   HTTPS") {
+		t.Error("Expected output to contain host1 port 443 status with service")
+	}
+	if !strings.Contains(output, "9999     open     unknown") {
+		t.Error("Expected output to contain host1 port 9999 status with unknown service")
 	}
 	if !strings.Contains(output, "host2.example.com (down)") {
 		t.Error("Expected output to contain host2 status")
@@ -500,6 +508,7 @@ func TestPrintJSONResults(t *testing.T) {
 			PortStates: []scan.PortState{
 				{Port: 80, Open: true},
 				{Port: 443, Open: false},
+				{Port: 9999, Open: true},
 			},
 		},
 		{
@@ -530,8 +539,17 @@ func TestPrintJSONResults(t *testing.T) {
 	}
 
 	res1 := result.Results[0]
-	if res1.Host != "host1.example.com" || res1.Status != "up" || len(res1.Ports) != 2 {
+	if res1.Host != "host1.example.com" || res1.Status != "up" || len(res1.Ports) != 3 {
 		t.Errorf("Unexpected result for host1: %+v", res1)
+	}
+	if res1.Ports[0].Service != "HTTP" {
+		t.Errorf("Expected service for port 80 to be HTTP, got %s", res1.Ports[0].Service)
+	}
+	if res1.Ports[1].Service != "HTTPS" {
+		t.Errorf("Expected service for port 443 to be HTTPS, got %s", res1.Ports[1].Service)
+	}
+	if res1.Ports[2].Service != "unknown" {
+		t.Errorf("Expected service for port 9999 to be unknown, got %s", res1.Ports[2].Service)
 	}
 
 	res2 := result.Results[1]
@@ -559,10 +577,10 @@ func TestPrintCSVResults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Expected no error, got %q", err)
 	}
-	wantCSV := `host,status,port,state
-host1.example.com,up,80,open
-host1.example.com,up,443,closed
-host2.example.com,down,0,none
+	wantCSV := `host,status,port,state,service
+host1.example.com,up,80,open,HTTP
+host1.example.com,up,443,closed,HTTPS
+host2.example.com,down,0,none,unknown
 `
 	if out.String() != wantCSV {
 		t.Errorf("Expected CSV output %q, got %q", wantCSV, out.String())

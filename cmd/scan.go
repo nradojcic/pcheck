@@ -89,15 +89,56 @@ func printResults(out io.Writer, results []scan.Results, format string) error {
 }
 
 var wellKnownPorts = map[int]string{
+	// --- File Transfer ---
+	20:  "FTP-data",
 	21:  "FTP",
 	22:  "SSH",
-	23:  "Telnet",
+	69:  "TFTP",
+	445: "SMB",
+
+	// --- Email ---
 	25:  "SMTP",
-	53:  "DNS",
-	80:  "HTTP",
 	110: "POP3",
 	143: "IMAP",
-	443: "HTTPS",
+	465: "SMTPS",
+	587: "SMTP-submission",
+	993: "IMAPS",
+	995: "POP3S",
+
+	// --- Web ---
+	80:   "HTTP",
+	443:  "HTTPS",
+	8000: "HTTP-alt",
+	8080: "HTTP-proxy",
+	8443: "HTTPS-alt",
+
+	// --- Naming, Directory & Time ---
+	53:  "DNS",
+	123: "NTP",
+	389: "LDAP",
+	636: "LDAPS",
+
+	// --- Remote Access & Management ---
+	23:   "Telnet",
+	992:  "TelnetS",
+	3389: "RDP",
+	5900: "VNC",
+
+	// --- Databases ---
+	1433:  "MSSQL",
+	1521:  "Oracle",
+	3306:  "MySQL",
+	5432:  "PostgreSQL",
+	6379:  "Redis",
+	27017: "MongoDB",
+
+	// --- Development & Containers ---
+	2375:  "Docker",
+	2376:  "Docker-TLS",
+	3000:  "Dev-App-Server",
+	5000:  "Dev-App-Server",
+	6443:  "Kubernetes-API",
+	10250: "Kubernetes-kubelet",
 }
 
 func printTextResults(out io.Writer, results []scan.Results) error {

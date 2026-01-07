@@ -35,8 +35,16 @@ var scanCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		timeout, err := cmd.Flags().GetDuration("timeout")
+		if err != nil {
+			return err
+		}
+		concurrency, err := cmd.Flags().GetInt("concurrency")
+		if err != nil {
+			return err
+		}
 
-		return scanAction(os.Stdout, hostsFile, ports, format)
+		return scanAction(os.Stdout, hostsFile, ports, format, timeout, concurrency)
 	},
 }
 
@@ -54,14 +62,16 @@ func init() {
 	// scanCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	scanCmd.Flags().StringP("ports", "p", "20-25,80,443", "ports to scan")
 	scanCmd.Flags().StringP("output", "o", "text", "output format (text, json, csv)")
+	scanCmd.Flags().DurationP("timeout", "t", 1*time.Second, "timeout for each port scan")
+	scanCmd.Flags().IntP("concurrency", "c", 100, "number of concurrent scans")
 }
 
-func scanAction(out io.Writer, hostsFile string, ports []int, format string) error {
+func scanAction(out io.Writer, hostsFile string, ports []int, format string, timeout time.Duration, concurrency int) error {
 	hl := &scan.HostsList{}
 	if err := hl.Load(hostsFile); err != nil {
 		return err
 	}
-	results := scan.Run(hl, ports)
+	results := scan.Run(hl, ports, timeout, concurrency)
 	return printResults(out, results, format)
 }
 

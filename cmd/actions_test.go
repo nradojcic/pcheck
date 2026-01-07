@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -112,21 +113,16 @@ func TestIntegration(t *testing.T) {
 
 	var out bytes.Buffer
 
-	// Define expected output for all actions
-	want := ""
+	// Define expected output for all actions before scan
+	wantPrefix := ""
 	for _, v := range hosts {
-		want += fmt.Sprintf("Added host: %s\n", v)
+		wantPrefix += fmt.Sprintf("Added host: %s\n", v)
 	}
-	want += strings.Join(hosts, "\n")
-	want += fmt.Sprintln()
-	want += fmt.Sprintf("Deleted host: %s\n", delHost)
-	want += strings.Join(hostsEnd, "\n")
-	want += fmt.Sprintln()
-
-	for _, v := range hostsEnd {
-		want += fmt.Sprintf("%s: Host not found\n", v)
-		want += fmt.Sprintln()
-	}
+	wantPrefix += strings.Join(hosts, "\n")
+	wantPrefix += "\n"
+	wantPrefix += fmt.Sprintf("Deleted host: %s\n", delHost)
+	wantPrefix += strings.Join(hostsEnd, "\n")
+	wantPrefix += "\n"
 
 	// Add hosts to the list
 	if err := addAction(&out, tf, hosts); err != nil {
@@ -145,14 +141,32 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("Expected no error, got %q\n", err)
 	}
 
+	gotPrefix := out.String()
+
 	// Scan hosts
-	if err := scanAction(&out, tf, nil); err != nil {
+	if err := scanAction(&out, tf, nil, "text"); err != nil {
 		t.Fatalf("Expected no error, got %q\n", err)
 	}
 
 	// Test integration output
-	if out.String() != want {
-		t.Errorf("Expected output %q, got %q\n", want, out.String())
+	fullOutput := out.String()
+	if !strings.HasPrefix(fullOutput, wantPrefix) {
+		t.Errorf("Expected output to start with %q, got %q", wantPrefix, gotPrefix)
+	}
+
+	scanOut := strings.TrimPrefix(fullOutput, wantPrefix)
+
+	if !strings.Contains(scanOut, "pcheck scan started at") {
+		t.Errorf("scan output should contain start message, got: %s", scanOut)
+	}
+	if !strings.Contains(scanOut, "host1 (down)") {
+		t.Errorf("scan output should contain 'host1 (down)', got: %s", scanOut)
+	}
+	if !strings.Contains(scanOut, "host3 (down)") {
+		t.Errorf("scan output should contain 'host3 (down)', got: %s", scanOut)
+	}
+	if strings.Count(scanOut, "Error: Host not found") != 2 {
+		t.Errorf("scan output should contain 2 'Host not found' errors, got: %s", scanOut)
 	}
 }
 
@@ -189,23 +203,37 @@ func TestScanAction(t *testing.T) {
 		}
 	}
 
-	// Define expected output for scan action
-	want := fmt.Sprintln("localhost:")
-	want += fmt.Sprintf("\t%d: open\n", ports[0])
-	want += fmt.Sprintf("\t%d: closed\n", ports[1])
-	want += fmt.Sprintln()
-	want += fmt.Sprintln("unknownhostoutthere: Host not found")
-	want += fmt.Sprintln()
-
 	// Define var to capture scan output
 	var out bytes.Buffer
 	// Execute scan and capture output
-	if err := scanAction(&out, tf, ports); err != nil {
+	if err := scanAction(&out, tf, ports, "text"); err != nil {
 		t.Fatalf("Expected no error, got %q\n", err)
 	}
+
 	// Test scan output
-	if out.String() != want {
-		t.Errorf("Expected output %q, got %q\n", want, out.String())
+	scanOut := out.String()
+	if !strings.Contains(scanOut, "pcheck scan started at") {
+		t.Errorf("scan output should contain start message, got: %s", scanOut)
+	}
+	if !strings.Contains(scanOut, "localhost (up)") {
+		t.Errorf("scan output should contain 'localhost (up)', got: %s", scanOut)
+	}
+	if !strings.Contains(scanOut, "PORT     STATE") {
+		t.Errorf("scan output should contain table header, got: %s", scanOut)
+	}
+	openPortLine := fmt.Sprintf("  %-8d %-8s", ports[0], "open")
+	if !strings.Contains(scanOut, openPortLine) {
+		t.Errorf("scan output should contain open port line %q, got: %s", openPortLine, scanOut)
+	}
+	closedPortLine := fmt.Sprintf("  %-8d %-8s", ports[1], "closed")
+	if !strings.Contains(scanOut, closedPortLine) {
+		t.Errorf("scan output should contain closed port line %q, got: %s", closedPortLine, scanOut)
+	}
+	if !strings.Contains(scanOut, "unknownhostoutthere (down)") {
+		t.Errorf("scan output should contain 'unknownhostoutthere (down)', got: %s", scanOut)
+	}
+	if !strings.Contains(scanOut, "Error: Host not found") {
+		t.Errorf("scan output should contain 'Error: Host not found', got: %s", scanOut)
 	}
 }
 
@@ -360,5 +388,182 @@ func Test_parsePorts(t *testing.T) {
 				t.Errorf("parsePorts() got = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPrintResults(t *testing.T) {
+	testResults := []scan.Results{
+		{
+			Host: "host1.example.com",
+			PortStates: []scan.PortState{
+				{Port: 80, Open: true},
+				{Port: 443, Open: false},
+			},
+		},
+		{
+			Host:     "host2.example.com",
+			NotFound: true,
+		},
+	}
+
+	testCases := []struct {
+		name       string
+		format     string
+		expected   string
+		isContains bool
+	}{
+		{
+			name:       "Text format",
+			format:     "text",
+			expected:   "pcheck scan started at",
+			isContains: true,
+		},
+		{
+			name:     "JSON format",
+			format:   "json",
+			expected: "{\n",
+		},
+		{
+			name:     "CSV format",
+			format:   "csv",
+			expected: "host,status,port,state\n",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := printResults(&out, testResults, tc.format)
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+
+			if tc.isContains {
+				if !strings.Contains(out.String(), tc.expected) {
+					t.Errorf("Expected output to contain %q, got %q", tc.expected, out.String())
+				}
+			} else {
+				if !strings.HasPrefix(out.String(), tc.expected) {
+					t.Errorf("Expected output to have prefix %q, got %q", tc.expected, out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestPrintTextResults(t *testing.T) {
+	testResults := []scan.Results{
+		{
+			Host: "host1.example.com",
+			PortStates: []scan.PortState{
+				{Port: 80, Open: true},
+				{Port: 443, Open: false},
+			},
+		},
+		{
+			Host:     "host2.example.com",
+			NotFound: true,
+		},
+	}
+	var out bytes.Buffer
+	err := printTextResults(&out, testResults)
+	if err != nil {
+		t.Fatalf("Expected no error, got %q", err)
+	}
+
+	output := out.String()
+	if !strings.Contains(output, "pcheck scan started at") {
+		t.Error("Expected output to contain scan start time")
+	}
+	if !strings.Contains(output, "host1.example.com (up)") {
+		t.Error("Expected output to contain host1 status")
+	}
+	if !strings.Contains(output, "80       open") {
+		t.Error("Expected output to contain host1 port 80 status")
+	}
+	if !strings.Contains(output, "443      closed") {
+		t.Error("Expected output to contain host1 port 443 status")
+	}
+	if !strings.Contains(output, "host2.example.com (down)") {
+		t.Error("Expected output to contain host2 status")
+	}
+	if !strings.Contains(output, "Error: Host not found") {
+		t.Error("Expected output to contain host2 error")
+	}
+}
+
+func TestPrintJSONResults(t *testing.T) {
+	testResults := []scan.Results{
+		{
+			Host: "host1.example.com",
+			PortStates: []scan.PortState{
+				{Port: 80, Open: true},
+				{Port: 443, Open: false},
+			},
+		},
+		{
+			Host:     "host2.example.com",
+			NotFound: true,
+		},
+	}
+	var out bytes.Buffer
+	err := printJSONResults(&out, testResults)
+	if err != nil {
+		t.Fatalf("Expected no error, got %q", err)
+	}
+
+	var result jsonRoot
+	err = json.Unmarshal(out.Bytes(), &result)
+	if err != nil {
+		t.Fatalf("Failed to unmarshal json: %v", err)
+	}
+
+	if result.ToolName != "pcheck" {
+		t.Errorf("Expected ToolName to be 'pcheck', got %s", result.ToolName)
+	}
+	if result.ScanTime == "" {
+		t.Error("Expected ScanTime to be set")
+	}
+	if len(result.Results) != 2 {
+		t.Fatalf("Expected 2 results, got %d", len(result.Results))
+	}
+
+	res1 := result.Results[0]
+	if res1.Host != "host1.example.com" || res1.Status != "up" || len(res1.Ports) != 2 {
+		t.Errorf("Unexpected result for host1: %+v", res1)
+	}
+
+	res2 := result.Results[1]
+	if res2.Host != "host2.example.com" || res2.Status != "down" || res2.Error != "host not found" {
+		t.Errorf("Unexpected result for host2: %+v", res2)
+	}
+}
+
+func TestPrintCSVResults(t *testing.T) {
+	testResults := []scan.Results{
+		{
+			Host: "host1.example.com",
+			PortStates: []scan.PortState{
+				{Port: 80, Open: true},
+				{Port: 443, Open: false},
+			},
+		},
+		{
+			Host:     "host2.example.com",
+			NotFound: true,
+		},
+	}
+	var out bytes.Buffer
+	err := printCSVResults(&out, testResults)
+	if err != nil {
+		t.Fatalf("Expected no error, got %q", err)
+	}
+	wantCSV := `host,status,port,state
+host1.example.com,up,80,open
+host1.example.com,up,443,closed
+host2.example.com,down,0,none
+`
+	if out.String() != wantCSV {
+		t.Errorf("Expected CSV output %q, got %q", wantCSV, out.String())
 	}
 }

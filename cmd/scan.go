@@ -88,6 +88,18 @@ func printResults(out io.Writer, results []scan.Results, format string) error {
 	}
 }
 
+var wellKnownPorts = map[int]string{
+	21:  "FTP",
+	22:  "SSH",
+	23:  "Telnet",
+	25:  "SMTP",
+	53:  "DNS",
+	80:  "HTTP",
+	110: "POP3",
+	143: "IMAP",
+	443: "HTTPS",
+}
+
 func printTextResults(out io.Writer, results []scan.Results) error {
 	message := fmt.Sprintf("pcheck scan started at %s\n", time.Now().Format("2006-01-02 15:04:05"))
 	message += "------------------------------------------\n"
@@ -104,9 +116,13 @@ func printTextResults(out io.Writer, results []scan.Results) error {
 			continue
 		}
 
-		message += "  PORT     STATE    \n"
+		message += "  PORT     STATE    SERVICE\n"
 		for _, p := range r.PortStates {
-			message += fmt.Sprintf("  %-8d %-8s \n", p.Port, p.Open.String())
+			service := wellKnownPorts[p.Port]
+			if service == "" {
+				service = "unknown"
+			}
+			message += fmt.Sprintf("  %-8d %-8s %-8s\n", p.Port, p.Open.String(), service)
 		}
 		message += "\n"
 	}
@@ -129,8 +145,9 @@ type jsonResult struct {
 }
 
 type jsonPort struct {
-	Port  int    `json:"port"`
-	State string `json:"state"`
+	Port    int    `json:"port"`
+	State   string `json:"state"`
+	Service string `json:"service"`
 }
 
 func printJSONResults(out io.Writer, results []scan.Results) error {
@@ -150,9 +167,14 @@ func printJSONResults(out io.Writer, results []scan.Results) error {
 		} else {
 			jr.Status = "up"
 			for _, p := range r.PortStates {
+				service := wellKnownPorts[p.Port]
+				if service == "" {
+					service = "unknown"
+				}
 				jp := jsonPort{
-					Port:  p.Port,
-					State: p.Open.String(),
+					Port:    p.Port,
+					State:   p.Open.String(),
+					Service: service,
 				}
 				jr.Ports = append(jr.Ports, jp)
 			}
@@ -172,20 +194,24 @@ func printCSVResults(out io.Writer, results []scan.Results) error {
 	w := csv.NewWriter(out)
 	defer w.Flush()
 
-	err := w.Write([]string{"host", "status", "port", "state"})
+	err := w.Write([]string{"host", "status", "port", "state", "service"})
 	if err != nil {
 		return err
 	}
 	for _, r := range results {
 		if r.NotFound {
-			err = w.Write([]string{r.Host, "down", "0", "none"})
+			err = w.Write([]string{r.Host, "down", "0", "none", "unknown"})
 			if err != nil {
 				return err
 			}
 			continue
 		}
 		for _, p := range r.PortStates {
-			err = w.Write([]string{r.Host, "up", strconv.Itoa(p.Port), p.Open.String()})
+			service := wellKnownPorts[p.Port]
+			if service == "" {
+				service = "unknown"
+			}
+			err = w.Write([]string{r.Host, "up", strconv.Itoa(p.Port), p.Open.String(), service})
 			if err != nil {
 				return err
 			}

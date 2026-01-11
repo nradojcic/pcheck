@@ -22,24 +22,12 @@ var scanCmd = &cobra.Command{
 	Short: "Run a port scan on the hosts",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		hostsFile := viper.GetString("hosts-file")
+		portsRaw := viper.GetString("ports")
+		format := viper.GetString("output")
+		timeout := viper.GetDuration("timeout")
+		concurrency := viper.GetInt("concurrency")
 
-		portsRaw, err := cmd.Flags().GetString("ports")
-		if err != nil {
-			return err
-		}
 		ports, err := parsePorts(portsRaw)
-		if err != nil {
-			return err
-		}
-		format, err := cmd.Flags().GetString("output")
-		if err != nil {
-			return err
-		}
-		timeout, err := cmd.Flags().GetDuration("timeout")
-		if err != nil {
-			return err
-		}
-		concurrency, err := cmd.Flags().GetInt("concurrency")
 		if err != nil {
 			return err
 		}
@@ -55,6 +43,11 @@ func init() {
 	scanCmd.Flags().StringP("output", "o", "text", "output format (text, json, csv)")
 	scanCmd.Flags().DurationP("timeout", "t", 1*time.Second, "timeout for each port scan")
 	scanCmd.Flags().IntP("concurrency", "c", 100, "number of concurrent scans")
+
+	viper.BindPFlag("ports", scanCmd.Flags().Lookup("ports"))
+	viper.BindPFlag("output", scanCmd.Flags().Lookup("output"))
+	viper.BindPFlag("timeout", scanCmd.Flags().Lookup("timeout"))
+	viper.BindPFlag("concurrency", scanCmd.Flags().Lookup("concurrency"))
 }
 
 func scanAction(out io.Writer, hostsFile string, ports []int, format string, timeout time.Duration, concurrency int) error {

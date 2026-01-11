@@ -65,7 +65,6 @@ func TestRemove(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			hl := &scan.HostsList{}
-			// Initialize list
 			for _, h := range []string{"host1", "host2"} {
 				if err := hl.Add(h); err != nil {
 					t.Fatal(err)

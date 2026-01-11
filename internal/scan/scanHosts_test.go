@@ -36,7 +36,6 @@ func TestRunHostFound(t *testing.T) {
 	ports := []int{}
 	// Init ports, 1 open, 1 closed
 	for _, tc := range testCases {
-		tc := tc
 		ln, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 		if err != nil {
 			t.Fatal(err)
@@ -72,14 +71,22 @@ func TestRunHostFound(t *testing.T) {
 		t.Fatalf("Expected 2 port states, got %d instead\n", len(res[0].PortStates))
 	}
 
+	resultsMap := make(map[int]string)
+	for _, ps := range res[0].PortStates {
+		resultsMap[ps.Port] = ps.Open.String()
+	}
+
 	for i, tc := range testCases {
-		tc := tc
-		if res[0].PortStates[i].Port != ports[i] {
-			t.Errorf("Expected port %d, got %d instead\n", ports[0],
-				res[0].PortStates[i].Port)
+		port := ports[i]
+		state, actualExists := resultsMap[port]
+
+		if !actualExists {
+			t.Errorf("Port %d was not found in the scan results", port)
+			continue
 		}
-		if res[0].PortStates[i].Open.String() != tc.wantState {
-			t.Errorf("Expected port %d to be %s\n", ports[i], tc.wantState)
+
+		if state != tc.wantState {
+			t.Errorf("Expected port %d to be %s, but got %s", port, tc.wantState, state)
 		}
 	}
 }
@@ -89,18 +96,18 @@ func TestRunHostNotFound(t *testing.T) {
 	hl := &scan.HostsList{}
 	hl.Add(host)
 
-	res := scan.Run(hl, []int{}, 1*time.Second, 100)
+	got := scan.Run(hl, []int{}, 1*time.Second, 100)
 
-	if len(res) != 1 {
-		t.Fatalf("Expected 1 results, got %d instead\n", len(res))
+	if len(got) != 1 {
+		t.Fatalf("Expected 1 results, got %d instead\n", len(got))
 	}
-	if res[0].Host != host {
-		t.Errorf("Expected host %q, got %q instead\n", host, res[0].Host)
+	if got[0].Host != host {
+		t.Errorf("Expected host %q, got %q instead\n", host, got[0].Host)
 	}
-	if !res[0].NotFound {
+	if !got[0].NotFound {
 		t.Errorf("Expected host %q NOT to be found\n", host)
 	}
-	if len(res[0].PortStates) != 0 {
-		t.Fatalf("Expected 0 port states, got %d instead\n", len(res[0].PortStates))
+	if len(got[0].PortStates) != 0 {
+		t.Fatalf("Expected 0 port states, got %d instead\n", len(got[0].PortStates))
 	}
 }

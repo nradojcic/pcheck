@@ -76,7 +76,6 @@ func TestHostActions(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		tc := tc // capture range variable
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup Action test
 			tf, cleanup := setup(t, hosts, tc.initList)
@@ -204,7 +203,6 @@ func TestScanAction(t *testing.T) {
 		}
 	}
 
-	// Define var to capture scan output
 	var out bytes.Buffer
 	// Execute scan and capture output
 	if err := scanAction(&out, tf, ports, "text", 1*time.Second, 100); err != nil {
@@ -378,7 +376,6 @@ func Test_parsePorts(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		tt := tt // capture range variable
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := parsePorts(tt.args.portsRaw)
 			if (err != nil) != tt.wantErr {

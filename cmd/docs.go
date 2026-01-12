@@ -18,11 +18,7 @@ var docsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if dir == "" {
-			if dir, err = os.MkdirTemp("", "pcheck"); err != nil {
-				return err
-			}
-		}
+
 		return docsAction(os.Stdout, dir)
 	},
 }
@@ -34,6 +30,9 @@ func init() {
 }
 
 func docsAction(out io.Writer, dir string) error {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
 	if err := doc.GenMarkdownTree(rootCmd, dir); err != nil {
 		return err
 	}

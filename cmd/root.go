@@ -26,6 +26,11 @@ target ports using a command line flag.`,
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
+	// List core commands separately on help pages
+	rootCmd.AddGroup(&cobra.Group{ID: "core", Title: "Core Commands:"})
+	scanCmd.GroupID = "core"
+	hostsCmd.GroupID = "core"
+
 	err := rootCmd.Execute()
 	if err != nil {
 		os.Exit(1)

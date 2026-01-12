@@ -1,0 +1,14 @@
+# Default file containing the list of hosts to scan
+hosts-file: "pcheck.hosts"
+
+# Ports to scan by default (supports ranges and commas)
+ports: "22-25,80,443"
+
+# Timeout for each individual port scan (e.g., 500ms, 1s, 5s)
+timeout: 1s
+
+# Number of concurrent port scans to perform
+concurrency: 100
+
+# Preferred output format: text, json, or csv
+output: "text"

@@ -74,6 +74,16 @@ func Run(hl *HostsList, ports []int, timeout time.Duration, concurrency int) []R
 	results := make(chan scanResult, len(validHosts)*len(ports))
 	var wg sync.WaitGroup
 
+	// limit user provided values
+	if concurrency < 1 {
+		concurrency = 1
+	}
+
+	const maxConcurrency = 1000 // cap user provided concurrency value to prevent resource exhaustion
+	if concurrency > maxConcurrency {
+		concurrency = maxConcurrency
+	}
+
 	// start workers
 	for i := 0; i < concurrency; i++ {
 		go func() {

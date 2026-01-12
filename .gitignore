@@ -2,4 +2,6 @@
 .vscode/
 /bin
 pcheck.hosts
-config.yaml
+.pcheck.yaml
+coverage.out
+coverage.html

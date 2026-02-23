@@ -7,6 +7,23 @@
 
 Designed for speed and reliability, `pcheck` leverages Go's concurrency to handle large-scale port scans swiftly while offering flexible host management and multiple output formats.
 
+## Visual Showcase
+
+### Scan Ports
+![Scan Ports Screenshot](assets/pcheck_scan.png)
+
+_Concurrent scan of multiple hosts with custom port ranges._
+
+### Scan Ports (CSV)
+![Scan Ports (CSV) Screenshot](assets/pcheck_scan_csv.png)
+
+_Structured CSV output for spreadsheet integration or shell piping._
+
+### Scan Ports (JSON)
+![Scan Ports (JSON) Screenshot](assets/pcheck_scan_json.png)
+
+_JSON-formatted telemetry for consumption by external APIs or dashboards._
+
 ## Technical Highlights
 
 - **Concurrency via Worker Pool**: Designed a scalable worker-pool pattern using Go channels and sync.WaitGroup. This limits resource consumption (max 1000 concurrent workers) to avoid OS file descriptor limits while maintaining high throughput.
@@ -82,13 +99,35 @@ pcheck scan --ports 80,443,8000-8080
 pcheck scan -o json > results.json
 ```
 
-### Global Flags
+### Flags
+
+**scan command flags:**
 
 - `-c, --concurrency int`: Number of concurrent scans (default 100).
+- `-o, --output string`: Output format (text, json, csv) (default "text").
 - `-p, --ports string`: Ports to scan (default "20-25,80,443").
-- `-o, --output string`: Output format: text, json, csv (default "text").
-- `-t, --timeout duration`: Timeout for each port scan (default `1s`).
-- `-f, --hosts-file string`: Custom hosts file (default "pcheck.hosts").
+- `-t, --timeout duration`: Timeout for each port scan (default 1s).
+
+**hosts add command flags:**
+
+- No specific flags for this command. Uses global flags.
+
+**hosts delete command flags:**
+
+- No specific flags for this command. Uses global flags.
+
+**hosts list command flags:**
+
+- No specific flags for this command. Uses global flags.
+
+**docs command flags:**
+
+- `-d, --dir string`: Destination directory for docs (default "docs").
+
+**Global Flags:**
+
+- `--config string`: Config file (default is $HOME/.pcheck.yaml).
+- `-f, --hosts-file string`: pcheck hosts file (default "pcheck.hosts").
 
 ## Configuration
 
@@ -111,18 +150,27 @@ hosts-file: "my_hosts.txt"   # custom hosts file name
 - **[Viper](https://github.com/spf13/viper)**: Configuration management for Go applications.
 - **Standard Library**: Used for networking (`net`), encoding (JSON, CSV), and concurrency.
 
-## Development
+## Test Results
 
-Run the test suite with the race detector enabled:
+`pcheck` maintains a high standard of code quality with comprehensive testing across all core packages.
 
-```bash
-make test
-```
+### Test Coverage Summary
 
-To view the visual line-by-line coverage report `coverage.html`:
+![Port Check Test Coverage Screenshot](assets/pcheck_coverage.png)
+
+_Summary of code coverage across different packages, highlighting high testability._
+
+### Test Summary:
+
+- **internal/scan**: 94.7% coverage
+
+To create the visual line-by-line coverage report:
+
 ```bash
 make coverage
 ```
+
+- The report will be generated as `coverage.out` and `coverage.html` in the project root.
 
 ## License
 
